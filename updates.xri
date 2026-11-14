@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xri version="1.0">
+   <description>
+      <p>Dépôt de mises à jour du script Calque PixelMath.</p>
+   </description>
+   <platform os="all" arch="noarch" version="1.9.4:1.9.99">
+      <package fileName="20261114-CalquePixelMath.zip" sha1="6c5fe454cc321551dbecdaabe3d6b9869a679b8e" type="script" releaseDate="20261114">
+         <title>Calque PixelMath 1.1.0</title>
+         <description>
+            <p>Fusion de deux images alignées à travers un masque (bande progressive, uniforme ou image). Menu : Script &gt; Utilities &gt; Calque PixelMath.</p>
+         </description>
+      </package>
+   </platform>
+</xri>
