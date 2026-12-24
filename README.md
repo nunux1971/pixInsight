@@ -42,6 +42,7 @@ avec aperçu en direct. Les objets sont détectés et exclus du modèle de fond.
 
 - **Objets à protéger** : seuil de détection et marge du masque. À vérifier avec l’affichage « Masque des objets » :
   la galaxie et ses bras doivent être en rouge, pas les défauts du fond.
+- **Flou du masque** : adoucit le bord du masque, comme *Smoothness* dans RangeSelection (affichage « Masque seul »).
 - **Luminosité et couleur du fond** : les défauts plus larges que l’échelle choisie sont aplanis.
 - **Éclaircir** : fond plus clair ou plus sombre, sans brûler les hautes lumières.
 - **Sortie** : nouvelle image (par défaut) ou modification directe, avec le masque des objets en option.

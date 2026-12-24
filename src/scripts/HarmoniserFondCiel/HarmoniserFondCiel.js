@@ -22,7 +22,7 @@ CoreApplication.ensureMinimumVersion( 1, 9, 4 );
 {
 
 var HFC_TITLE   = "Harmoniser le fond de ciel";
-var HFC_VERSION = "1.2.0";
+var HFC_VERSION = "1.3.0";
 var HFC_KEY     = "HarmoniserFondCiel/params";
 var HFC_PROXY   = 1600;     // plus grand cote de l'image de travail reduite
 
@@ -33,6 +33,7 @@ var HFC_PROXY   = 1600;     // plus grand cote de l'image de travail reduite
 var HFC_DEFAULTS = {
    threshold:  5.0,    // detection des objets, en sigmas du fond lisse
    grow:       24,     // elargissement du masque autour des objets
+   maskBlur:   12,     // flou du masque : sigma gaussien, comme RangeSelection
    protect:    0.0,    // 1 = aucune correction dans les objets
    scaleL:     30,     // les defauts de luminosite plus larges sont aplanis
    amountL:    1.0,    // force de la correction de luminosite
@@ -235,8 +236,17 @@ function hfcModel( v, weight, w, h, sigma )
    return model;
 }
 
+// Masque adouci, de 0 (fond) a 1 (objet)
+function hfcSoftMask( mask, w, h, sigma )
+{
+   var soft = hfcBlur( Float32Array.from( mask ), w, h, sigma );
+   for ( var i = 0; i < soft.length; ++i )
+      soft[i] = Math.min( 1, Math.max( 0, soft[i] ) );
+   return soft;
+}
+
 // ch : 1 ou 3 plans ; p : parametres ; scale : facteur de reduction du proxy.
-// Renvoie { corr: [plans a AJOUTER], mask, weight, level, target, gain }
+// Renvoie { corr: [plans a AJOUTER], mask, soft, weight, level, target, gain }
 function hfcCompute( ch, w, h, p, scale, step )
 {
    step = step || function() {};      // step( fraction, texte )
@@ -278,7 +288,7 @@ function hfcCompute( ch, w, h, p, scale, step )
       level += medC[c]/nc;
 
    var ML = hfcModel( L, weight, w, h, sL );
-   var feather = hfcBlur( Float32Array.from( mask ), w, h, Math.max( 0.5, 0.5*p.grow/scale ) );
+   var soft = hfcSoftMask( mask, w, h, p.maskBlur/scale );
    var corr = [], D = new Float32Array( n );
    for ( c = 0; c < nc; ++c )
    {
@@ -296,11 +306,11 @@ function hfcCompute( ch, w, h, p, scale, step )
          var k = p.amountL*( level - ML[i] );
          if ( MC != null )
             k += p.amountC*( tint - MC[i] );
-         K[i] = k*( 1 - p.protect*Math.min( 1, Math.max( 0, feather[i] ) ) );
+         K[i] = k*( 1 - p.protect*soft[i] );
       }
       corr.push( K );
    }
-   var r = { corr: corr, mask: mask, weight: weight, level: level };
+   var r = { corr: corr, mask: mask, soft: soft, weight: weight, level: level };
    hfcSetLift( r, p.lift );
    return r;
 }
@@ -456,11 +466,10 @@ function hfcApply( view, proxy, result, p, step )
       {
          step( 0.92, "Création du masque" );
          var m = new Image( w, h, 1, ColorSpace.Gray, 32, PixelSampleType.Float );
-         var soft = hfcBlur( Float32Array.from( result.mask ), proxy.w, proxy.h, 2 );
          var M = new ImageIterator( m, 0 ), r = new Float32Array( w );
          for ( y = 0; y < h; ++y )
          {
-            hfcExpandRow( soft, proxy.w, proxy.h, proxy.f, y, w, r );
+            hfcExpandRow( result.soft, proxy.w, proxy.h, proxy.f, y, w, r );
             var mr = M[y];
             for ( x = 0; x < w; ++x )
                mr[x] = Math.min( 1, Math.max( 0, r[x] ) );
@@ -476,7 +485,7 @@ function hfcApply( view, proxy, result, p, step )
    return id;
 }
 
-// mode : 0 = apres, 1 = avant, 2 = masque, 3 = correction amplifiee
+// mode : 0 = apres, 1 = avant, 2 = masque, 3 = correction amplifiee, 4 = masque seul
 function hfcRender( proxy, result, mode, boost )
 {
    var w = proxy.w, h = proxy.h, n = w*h, nc = proxy.ch.length;
@@ -494,15 +503,17 @@ function hfcRender( proxy, result, mode, boost )
          for ( var x = 0; x < w; ++x, ++i )
          {
             var v;
-            if ( mode == 3 )
+            if ( mode == 4 )
+               v = result.soft[i];
+            else if ( mode == 3 )
                v = 0.5 + K[i]/range;
             else
             {
                v = mode == 0 ? 1 - ( 1 - src[i] - K[i] )*result.gain : src[i];
                if ( boost )
                   v = ( v - ( mode == 0 ? result.target : med ) )/range + 0.33;
-               if ( mode == 2 && result.mask[i] )
-                  v = 0.55*v + ( c == 0 ? 0.45 : 0 );
+               if ( mode == 2 )
+                  v = ( 1 - 0.45*result.soft[i] )*v + ( c == 0 ? 0.45*result.soft[i] : 0 );
             }
             row[x] = v < 0 ? 0 : ( v > 1 ? 1 : v );
          }
@@ -666,6 +677,10 @@ var HfcDialog = class extends Dialog
          "Vérifie avec l'affichage Masque : les bras et le halo doivent être en rouge, pas les taches du fond." );
       this.hfcSlider( gObj, "grow", "Marge du masque (px)", 0, 200, 0,
          "Élargit la zone protégée autour de chaque objet." );
+      this.hfcSlider( gObj, "maskBlur", "Flou du masque (px)", 0, 200, 1,
+         "Adoucit le bord du masque, comme Smoothness dans RangeSelection. 0 : bord net. " +
+         "Un flou fort entame aussi les petits objets : augmente alors la marge. " +
+         "Agit sur le masque créé et sur le verrouillage des objets, pas sur le modèle de fond." );
       this.hfcSlider( gObj, "protect", "Verrouillage des objets", 0, 1, 2,
          "0 : la correction, interpolée depuis le fond voisin, traverse les objets sans raccord visible. " +
          "1 : les pixels des objets restent intacts, au risque d'un léger halo." );
@@ -709,6 +724,7 @@ var HfcDialog = class extends Dialog
       this.hfcModeCombo.addItem( "Avant" );
       this.hfcModeCombo.addItem( "Masque des objets" );
       this.hfcModeCombo.addItem( "Correction appliquée" );
+      this.hfcModeCombo.addItem( "Masque seul" );
       this.hfcModeCombo.onItemSelected = function() { self.hfcRedraw(); };
 
       this.hfcBoostCheck = new CheckBox( this );
@@ -822,6 +838,8 @@ var HfcDialog = class extends Dialog
          self.hfcParams[key] = v;
          if ( key == "lift" )
             self.hfcLiftChanged();
+         else if ( key == "maskBlur" )
+            self.hfcBlurChanged();
          else
             self.hfcSchedule();
       };
@@ -855,6 +873,21 @@ var HfcDialog = class extends Dialog
       }
       hfcSetLift( this.hfcResult, this.hfcParams.lift );
       this.hfcShowLevel();
+      this.hfcRedraw();
+   }
+
+   // Montre le masque et l'adoucit, sans refaire le modele quand c'est inutile
+   hfcBlurChanged()
+   {
+      if ( this.hfcModeCombo.currentItem != 2 )
+         this.hfcModeCombo.currentItem = 4;
+      if ( this.hfcResult == null || this.hfcDirty || this.hfcBusy || this.hfcParams.protect > 0 )
+      {
+         this.hfcSchedule();
+         return;
+      }
+      var q = this.hfcProxy;
+      this.hfcResult.soft = hfcSoftMask( this.hfcResult.mask, q.w, q.h, this.hfcParams.maskBlur/q.f );
       this.hfcRedraw();
    }
 

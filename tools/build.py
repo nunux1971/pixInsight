@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Régénère les paquets AAAAMMJJ-<Script>.zip et updates.xri.
+"""Régénère les paquets AAAAMMJJhhmm-<Script>.zip (heure UTC) et updates.xri.
 
 Usage (depuis la racine du dépôt) :  python3 tools/build.py
 Un paquet dont le contenu n'a pas changé est conservé tel quel : PixInsight ne
@@ -43,14 +43,14 @@ def script_files(name):
 def build_package(name):
     """Renvoie le chemin du zip, recréé seulement si son contenu a changé."""
     files = script_files(name)
-    existing = sorted(ROOT.glob(f"????????-{name}.zip"))
+    existing = sorted(p for p in ROOT.glob("*.zip") if re.fullmatch(rf"\d+-{name}\.zip", p.name))
     if len(existing) == 1:
         with zipfile.ZipFile(existing[0]) as archive:
             if {n: archive.read(n) for n in archive.namelist()} == files:
                 return existing[0]
     for old in existing:
         old.unlink()
-    package = ROOT / f"{datetime.date.today():%Y%m%d}-{name}.zip"
+    package = ROOT / f"{datetime.datetime.now(datetime.timezone.utc):%Y%m%d%H%M}-{name}.zip"
     with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
         for path, data in files.items():
             info = zipfile.ZipInfo(path, (2026, 1, 1, 0, 0, 0))
@@ -67,7 +67,7 @@ for script in SCRIPTS:
     version = re.search(r'^(?:const|var) \w*VERSION\s*=\s*"([^"]+)"', source, re.M).group(1)
     package = build_package(name)
     sha1 = hashlib.sha1(package.read_bytes()).hexdigest()
-    entries.append(f"""      <package fileName="{package.name}" sha1="{sha1}" type="script" releaseDate="{package.name[:8]}">
+    entries.append(f"""      <package fileName="{package.name}" sha1="{sha1}" type="script" releaseDate="{package.name.split('-')[0]}">
          <title>{escape(script["title"])} {version}</title>
          <description>
             <p>{escape(script["description"])}</p>

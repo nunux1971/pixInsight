@@ -10,8 +10,8 @@
             <p>Fusion de deux images alignées à travers un masque (bande progressive, uniforme ou image). Menu : Script &gt; Utilities &gt; Calque PixelMath.</p>
          </description>
       </package>
-      <package fileName="20261224-HarmoniserFondCiel.zip" sha1="baa010a8df22292f3f044b0c32e960699b937ae4" type="script" releaseDate="20261224">
-         <title>Harmoniser le fond de ciel 1.2.0</title>
+      <package fileName="202612241243-HarmoniserFondCiel.zip" sha1="a6763e1926f9daf7bd643b8241977c1171fa7b9e" type="script" releaseDate="202612241243">
+         <title>Harmoniser le fond de ciel 1.3.0</title>
          <description>
             <p>Corrige les bandes, taches colorées et gradients du fond de ciel des images starless. Menu : Script &gt; Utilities &gt; Harmoniser le fond de ciel.</p>
          </description>
